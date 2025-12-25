@@ -1,81 +1,157 @@
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import './index.css'
-const tempMovieData = [
-  {
-    imdbID: "tt1375666",
-    Title: "Inception",
-    Year: "2010",
-    Poster:
-      "https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_SX300.jpg",
-  },
-  {
-    imdbID: "tt0133093",
-    Title: "The Matrix",
-    Year: "1999",
-    Poster:
-      "https://m.media-amazon.com/images/M/MV5BNzQzOTk3OTAtNDQ0Zi00ZTVkLWI0MTEtMDllZjNkYzNjNTc4L2ltYWdlXkEyXkFqcGdeQXVyNjU0OTQ0OTY@._V1_SX300.jpg",
-  },
-  {
-    imdbID: "tt6751668",
-    Title: "Parasite",
-    Year: "2019",
-    Poster:
-      "https://m.media-amazon.com/images/M/MV5BYWZjMjk3ZTItODQ2ZC00NTY5LWE0ZDYtZTI3MjcwN2Q5NTVkXkEyXkFqcGdeQXVyODk4OTc3MTY@._V1_SX300.jpg",
-  },
-];
+import StarRating from "./StarRating";
 
-const tempWatchedData = [
-  {
-    imdbID: "tt1375666",
-    Title: "Inception",
-    Year: "2010",
-    Poster:
-      "https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_SX300.jpg",
-    runtime: 148,
-    imdbRating: 8.8,
-    userRating: 10,
-  },
-  {
-    imdbID: "tt0088763",
-    Title: "Back to the Future",
-    Year: "1985",
-    Poster:
-      "https://m.media-amazon.com/images/M/MV5BZmU0M2Y1OGUtZjIxNi00ZjBkLTg1MjgtOWIyNThiZWIwYjRiXkEyXkFqcGdeQXVyMTQxNzMzNDI@._V1_SX300.jpg",
-    runtime: 116,
-    imdbRating: 8.5,
-    userRating: 9,
-  },
-];
-
+const apiKey = "e8341c25";
 const average = (arr) =>
   arr.reduce((acc, cur, i, arr) => acc + cur / arr.length, 0);
 
 export default function App() {
- 
+  const [query , setQuery] = useState('interstellar')
+  const [watched, setWatched] = useState([]);
+  const [movies, setMovies] = useState([]);
+  const [isLoading , setIsLoading] = useState(false)
+  const [error , setError] = useState('')
+  const [selectedId,setSelectedId] = useState(null)
   
-
+  function handleSelectedId(id){
+    setSelectedId(selectedId=>id === selectedId ? null : id)
+  }
+  function closeSelectedId(){
+    setSelectedId(null)
+  }
+  useEffect( function(){
+    async function fetchMovies(){
+    setIsLoading(true)
+    setError('')
+    try
+   {const res = await fetch(`http://www.omdbapi.com/?apikey=${apiKey}&s=${query}`)
+   if(!res.ok) throw new Error('Something went wrong with fetching Movies')
+    const data = await res.json()
+  
+   if(data.Response==='False') throw new Error('Movie not Found')
+     setMovies(data.Search)}
+     catch (err){
+      setError(err.message)
+     }
+     finally{
+      setIsLoading(false)
+     }} if(query.length<3){
+      setMovies([])
+      setError('')
+      return;
+     }
+      
+     fetchMovies();
+     } ,[query])
   return (
     <>
-      <Navbar />
-      <Main/>
+      <Navbar>
+        <NavInput query={query} setQuery={setQuery}/>
+        <NavResults movies={movies}/>
+      </Navbar>
+      <Main>
+       {/* // <Box element={<MovieList movies={movies}/>} /> */}
+         <Box >
+           {isLoading&&<Loader/>}
+           {!isLoading&&!error&&<MovieList onSelected={handleSelectedId}  movies={movies}/>}
+           {error&&<ErrorMessage message={error} />}
+         </Box>
+            <Box>{selectedId?<MovieDetais closeSelected={closeSelectedId} selectedId={selectedId}/>:<>
+              <WatchedSummary watched={watched}/>
+              <WatchedMovieList watched={watched}/>
+              </>}
+            </Box>
+      </Main>
     </>
   );
 }
-function Main()
+function ErrorMessage({message}){
+  return <p className="error">⛔{message}</p>
+}
+function Main({children})
 {
  
  return <main className="main">
-       <ListBox/>
-       <WatchedBox/>
+       {children}
+    
        
       </main>
 }
-function Navbar(){
+
+function MovieDetais({selectedId,closeSelected}){
+        const [movie , setMovie] = useState('')
+        const [isLoading,setIsLoading] = useState(false)
+
+        const {
+          Title : title,
+          Year : year,
+          Poster : poster,
+          Runtime : runtime,
+          imdbRating,
+          Plot:plot,
+          Released : released,
+          Actors:actors,
+          Director:director,
+          Genre : genre,
+        } = movie;
+
+      useEffect(function(){
+          async function getMovieDetails(){
+
+            const res = await fetch(`http://www.omdbapi.com/?apikey=${apiKey}&i=${selectedId}`)
+            setIsLoading(true)
+            const data =await res.json()
+            setMovie(data)
+            setIsLoading(false)
+          }
+          getMovieDetails();
+
+      },[selectedId])
+
+
+      return  <div className="details">
+        { isLoading ? <Loader/> : <>
+        <header>
+        <button className="btn-back" onClick={closeSelected}>
+          &larr;
+        </button>
+        <img src={poster} alt={`poster of ${movie}`} />
+        <div className="details-overview">
+          <h2>{title}</h2>
+          <p>
+            {released} &bull; {runtime}
+          </p>
+          <p>{genre}</p>
+          <p>
+            <span>⭐</span>
+            {imdbRating} IMDB Rating
+          </p>
+        </div>
+        </header>
+        <section>
+          <div className="rating">
+          <StarRating/>
+          </div>
+          <p><em>{plot}</em></p>
+          <p>Starring : {actors}</p>
+          <p>Directed By {director}</p>
+          <p>&copy; {year}</p>
+        </section>
+        </>
+ } </div>
+}
+
+
+
+function Loader(){
+  return <p className="loader">Loading...</p>
+}
+function Navbar({children}){
    
   return <nav className="nav-bar">
         <Logo/>
-        <NavInput/>
-        <NavResults/>
+        {children}
       </nav>
 
 }
@@ -85,8 +161,7 @@ return  <div className="logo">
           <h1>usePopcorn</h1>
         </div>
 }
-function NavInput(){
-  const [query, setQuery] = useState("");
+function NavInput({query,setQuery}){
   return  <input
           className="search"
           type="text"
@@ -95,37 +170,37 @@ function NavInput(){
           onChange={(e) => setQuery(e.target.value)}
         />
 }
-function NavResults(){
+function NavResults({movies}){
   return <p className="num-results">
-          Found <strong>x</strong> results
+          Found <strong>{movies.length}</strong> results
         </p>
 }
-function ListBox(){
-   const [isOpen1, setIsOpen1] = useState(true);
+function Box({children}){
+   const [isOpen, setIsOpen] = useState(true);
    
   return <div className="box">
           <button
             className="btn-toggle"
-            onClick={() => setIsOpen1((open) => !open)}
+            onClick={() => setIsOpen((open) => !open)}
           >
-            {isOpen1 ? "–" : "+"}
+            {isOpen ? "–" : "+"}
           </button>
-          {isOpen1 && (
-           <MovieList/>
-          )}
+          {isOpen && children
+           
+          }
         </div>
 
 }
-function MovieList(){
-  const [movies, setMovies] = useState(tempMovieData);
- return  <ul className="list">
+function MovieList({movies,onSelected}){
+  
+ return  <ul className="list list-movies">
               {movies?.map((movie) => (
-                <Movie movie={movie} key={movie.imdbID}/>
+                <Movie onSelected={onSelected} movie={movie} key={movie.imdbID}/>
               ))}
             </ul>
 }
-function Movie({movie}){
-  return <li >
+function Movie({movie,onSelected}){
+  return <li onClick={()=>onSelected(movie.imdbID)}>
                   <img src={movie.Poster} alt={`${movie.Title} poster`} />
                   <h3>{movie.Title}</h3>
                   <div>
@@ -137,29 +212,24 @@ function Movie({movie}){
                 </li>
 }
 
-function WatchedBox(){
+// function WatchedBox(){
  
- const [watched, setWatched] = useState(tempWatchedData);
-  const [isOpen2, setIsOpen2] = useState(true);
+//  
+//   const [isOpen2, setIsOpen2] = useState(true);
 
  
-  return <div className="box">
-          <button
-            className="btn-toggle"
-            onClick={() => setIsOpen2((open) => !open)}
-          >
-            {isOpen2 ? "–" : "+"}
-          </button>
-          {isOpen2 && (
-            <>
-             <WatchedSummary watched={watched}/>
-             <WatchedMovieList watched={watched}/>
-
-              
-            </>
-          )}
-        </div>
-}
+//   return <div className="box">
+//           <button
+//             className="btn-toggle"
+//             onClick={() => setIsOpen2((open) => !open)}
+//           >
+//             {isOpen2 ? "–" : "+"}
+//           </button>
+//           {isOpen2 && (
+//             
+//           )}
+//         </div>
+// }
 
 function WatchedSummary({watched}){
    
