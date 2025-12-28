@@ -20,19 +20,33 @@ export default function App() {
   function closeSelectedId(){
     setSelectedId(null)
   }
+
+  function handleAddWatched(movie){
+      setWatched(watched=>[...watched,movie])
+  }
+
+  function handleDeleteWatched(id){
+    setWatched(watched=>[watched.filter(movie=>movie.id!==id)])
+  }
+
   useEffect( function(){
+    const controller = new AbortController();
     async function fetchMovies(){
     setIsLoading(true)
     setError('')
     try
-   {const res = await fetch(`http://www.omdbapi.com/?apikey=${apiKey}&s=${query}`)
+   {const res = await fetch(`http://www.omdbapi.com/?apikey=${apiKey}&s=${query}`,{signal : controller.signal})
    if(!res.ok) throw new Error('Something went wrong with fetching Movies')
     const data = await res.json()
   
    if(data.Response==='False') throw new Error('Movie not Found')
      setMovies(data.Search)}
+       
      catch (err){
-      setError(err.message)
+      if(err.name!=="AbortError"){
+
+        setError(err.message)
+      }
      }
      finally{
       setIsLoading(false)
@@ -43,6 +57,10 @@ export default function App() {
      }
       
      fetchMovies();
+     return function()
+     {
+      controller.abort()
+     }
      } ,[query])
   return (
     <>
@@ -57,9 +75,13 @@ export default function App() {
            {!isLoading&&!error&&<MovieList onSelected={handleSelectedId}  movies={movies}/>}
            {error&&<ErrorMessage message={error} />}
          </Box>
-            <Box>{selectedId?<MovieDetais closeSelected={closeSelectedId} selectedId={selectedId}/>:<>
+            <Box>{selectedId?<MovieDetais watched={watched}
+             closeSelected={closeSelectedId} selectedId={selectedId} 
+               onAddWatched = {handleAddWatched}/>:
+               <>
               <WatchedSummary watched={watched}/>
-              <WatchedMovieList watched={watched}/>
+              <WatchedMovieList watched={watched} onDeleteWatch={handleDeleteWatched}
+              />
               </>}
             </Box>
       </Main>
@@ -79,10 +101,12 @@ function Main({children})
       </main>
 }
 
-function MovieDetais({selectedId,closeSelected}){
+function MovieDetais({selectedId,closeSelected,onAddWatched,watched}){
         const [movie , setMovie] = useState('')
         const [isLoading,setIsLoading] = useState(false)
-
+        const [userRating,setUserRating] = useState('')
+        const isWatched = watched.map(movie=>movie.imdbID).includes(selectedId)
+        const watchedRatings = watched.find(movie=>movie.imdbID===selectedId)?.userRating;
         const {
           Title : title,
           Year : year,
@@ -96,6 +120,20 @@ function MovieDetais({selectedId,closeSelected}){
           Genre : genre,
         } = movie;
 
+        function handleAdd(){
+          const newWatchedMovie = {
+            imdbID : selectedId,
+            title,
+            year,
+            poster,
+            imdbRating:Number(imdbRating),
+            runtime : Number(runtime.split(' ').at(0)),
+            userRating
+          }
+
+          onAddWatched(newWatchedMovie)
+          closeSelected()
+        }
       useEffect(function(){
           async function getMovieDetails(){
 
@@ -109,6 +147,13 @@ function MovieDetais({selectedId,closeSelected}){
 
       },[selectedId])
 
+      useEffect(function(){
+        if(!title) return
+        document.title = `Movie | ${title}`
+        return function(){
+          document.title = 'usePopcorn'
+        }
+      },[title])
 
       return  <div className="details">
         { isLoading ? <Loader/> : <>
@@ -131,7 +176,16 @@ function MovieDetais({selectedId,closeSelected}){
         </header>
         <section>
           <div className="rating">
-          <StarRating/>
+          {!isWatched?<>
+          <StarRating size={24}
+          maxRating={10}
+          onSetRating={setUserRating}/>
+          {userRating >0 &&
+          (<button className="btn-add" onClick={handleAdd}>
+           + Add to List
+          </button>)}</>
+        :
+        <p>You Rated this Movie.{watchedRatings}⭐</p>}
           </div>
           <p><em>{plot}</em></p>
           <p>Starring : {actors}</p>
@@ -245,11 +299,11 @@ function WatchedSummary({watched}){
                   </p>
                   <p>
                     <span>⭐️</span>
-                    <span>{avgImdbRating}</span>
+                    <span>{avgImdbRating.toFixed(2)}</span>
                   </p>
                   <p>
                     <span>🌟</span>
-                    <span>{avgUserRating}</span>
+                    <span>{avgUserRating.toFixed(2)}</span>
                   </p>
                   <p>
                     <span>⏳</span>
@@ -258,30 +312,31 @@ function WatchedSummary({watched}){
                 </div>
               </div>
 }
-function WatchedMovieList({watched}){
-  return <ul className="list">
+function WatchedMovieList({watched,onDeleteWatch}){
+  return <ul className="list" >
                 {watched.map((movie) => (
-                 <WatchedMovie movie={movie} key={movie.imdbID}/>
+                 <WatchedMovie movie={movie} onDeleteWatch={onDeleteWatch} key={movie.imdbID}/>
                 ))}
               </ul>
 }
-function WatchedMovie({movie}){
-  return  <li >
-                    <img src={movie.Poster} alt={`${movie.Title} poster`} />
-                    <h3>{movie.Title}</h3>
+function WatchedMovie({movie , onDeleteWatch}){
+  return  <li key={movie.imdbID} >
+                    <img src={movie.poster} alt={`${movie.title} poster`} />
+                    <h3>{movie.title}</h3>
                     <div>
                       <p>
                         <span>⭐️</span>
-                        <span>{movie.imdbRating}</span>
+                        <span>{movie.imdbRating.toFixed(2)}</span>
                       </p>
                       <p>
                         <span>🌟</span>
-                        <span>{movie.userRating}</span>
+                        <span>{movie.userRating.toFixed(2)}</span>
                       </p>
                       <p>
                         <span>⏳</span>
                         <span>{movie.runtime} min</span>
                       </p>
+                    <button className="btn-delete" onClick = {()=>onDeleteWatch(movie.imdbID)}>X</button>
                     </div>
                   </li>
 }
