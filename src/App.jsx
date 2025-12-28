@@ -1,14 +1,18 @@
-import { useState,useEffect } from "react";
+import { useState,useEffect, useRef } from "react";
 import './index.css'
 import StarRating from "./StarRating";
 
 const apiKey = "e8341c25";
-const average = (arr) =>
+const average = (arr) => arr.length===0 ? 0 :
   arr.reduce((acc, cur, i, arr) => acc + cur / arr.length, 0);
 
 export default function App() {
-  const [query , setQuery] = useState('interstellar')
-  const [watched, setWatched] = useState([]);
+  const [query , setQuery] = useState('')
+  // const [watched, setWatched] = useState([]);
+  const [watched, setWatched] = useState(function(){  
+      const storedValue = localStorage.getItem('watched')
+      return storedValue?  JSON.parse(storedValue) : []
+    });
   const [movies, setMovies] = useState([]);
   const [isLoading , setIsLoading] = useState(false)
   const [error , setError] = useState('')
@@ -22,12 +26,24 @@ export default function App() {
   }
 
   function handleAddWatched(movie){
-      setWatched(watched=>[...watched,movie])
+     const watchedMovie = {
+    imdbID: movie.imdbID ?? crypto.randomUUID(), // fallback
+    Title: movie.title,
+    Poster: movie.poster,
+    imdbRating: Number(movie.imdbRating),
+    userRating: Number(movie.userRating),
+    runtime: Number(movie.runtime),
+  };
+      setWatched(watched=>[...watched,watchedMovie])
   }
 
   function handleDeleteWatched(id){
-    setWatched(watched=>[watched.filter(movie=>movie.id!==id)])
+    setWatched(watched=>watched.filter(movie=>movie.imdbID!==id))
   }
+
+  useEffect(function(){
+    localStorage.setItem('watched',JSON.stringify(watched))
+  },[watched])
 
   useEffect( function(){
     const controller = new AbortController();
@@ -107,6 +123,13 @@ function MovieDetais({selectedId,closeSelected,onAddWatched,watched}){
         const [userRating,setUserRating] = useState('')
         const isWatched = watched.map(movie=>movie.imdbID).includes(selectedId)
         const watchedRatings = watched.find(movie=>movie.imdbID===selectedId)?.userRating;
+
+          const countRef = useRef(null)
+
+          useEffect(function(){
+              if(userRating) countRef.current = countRef.current+1
+          },[userRating])
+
         const {
           Title : title,
           Year : year,
@@ -128,7 +151,8 @@ function MovieDetais({selectedId,closeSelected,onAddWatched,watched}){
             poster,
             imdbRating:Number(imdbRating),
             runtime : Number(runtime.split(' ').at(0)),
-            userRating
+            userRating,
+            countRating: countRef.current,
           }
 
           onAddWatched(newWatchedMovie)
@@ -136,9 +160,9 @@ function MovieDetais({selectedId,closeSelected,onAddWatched,watched}){
         }
       useEffect(function(){
           async function getMovieDetails(){
-
+              setIsLoading(true)
             const res = await fetch(`http://www.omdbapi.com/?apikey=${apiKey}&i=${selectedId}`)
-            setIsLoading(true)
+            
             const data =await res.json()
             setMovie(data)
             setIsLoading(false)
@@ -216,12 +240,30 @@ return  <div className="logo">
         </div>
 }
 function NavInput({query,setQuery}){
+
+          const inputRef = useRef(null)
+
+          useEffect(function(){
+            function callback(e){
+              if(document.activeElement===inputRef.current) return
+              if(e.code==='Enter'){
+              inputRef.current.focus()
+              setQuery('')
+            }
+            }
+
+              document.addEventListener('keydown',callback)
+              return ()=>document.addEventListener('keydown',callback)
+          },[setQuery])
+
+
   return  <input
           className="search"
           type="text"
           placeholder="Search movies..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          ref={inputRef}
         />
 }
 function NavResults({movies}){
@@ -315,23 +357,24 @@ function WatchedSummary({watched}){
 function WatchedMovieList({watched,onDeleteWatch}){
   return <ul className="list" >
                 {watched.map((movie) => (
-                 <WatchedMovie movie={movie} onDeleteWatch={onDeleteWatch} key={movie.imdbID}/>
+                 <WatchedMovie movie={movie} onDeleteWatch={onDeleteWatch} key={movie.imdbID} />
                 ))}
               </ul>
 }
 function WatchedMovie({movie , onDeleteWatch}){
-  return  <li key={movie.imdbID} >
-                    <img src={movie.poster} alt={`${movie.title} poster`} />
-                    <h3>{movie.title}</h3>
+  return  <li>
+                    <img src={movie.Poster} alt={`${movie.Title} poster`} />
+                    <h3>{movie.Title}</h3>
                     <div>
                       <p>
-                        <span>⭐️</span>
-                        <span>{movie.imdbRating.toFixed(2)}</span>
-                      </p>
-                      <p>
-                        <span>🌟</span>
-                        <span>{movie.userRating.toFixed(2)}</span>
-                      </p>
+  <span>⭐️</span>
+  <span>{movie.imdbRating?.toFixed(2) ?? "N/A"}</span>
+</p>
+
+<p>
+  <span>🌟</span>
+  <span>{movie.userRating?.toFixed(2) ?? "N/A"}</span>
+</p>
                       <p>
                         <span>⏳</span>
                         <span>{movie.runtime} min</span>
